@@ -5,10 +5,10 @@ import { provisionKey } from './provision.js';
 
 // ---------- Bảng quy đổi: số tiền (VNĐ) -> số lượt dịch ----------
 export const PACKAGES = new Map([
-  [20000, 50],
-  [100000, 300],
-  [200000, 700],
-  [500000, 2000],
+  [10000, 40],
+  [20000, 100],
+  [100000, 600],
+  [200000, 1500],
 ]);
 export const creditsForAmount = (amount) => PACKAGES.get(amount) ?? 0;
 

@@ -46,10 +46,10 @@ Quy tắc: lời nhắn chuyển khoản phải chứa `ho tro <user_id>` (khôn
 
 | Số tiền | Lượt cộng (vào lượt đã mua) |
 |---|---|
-| 20.000đ | 50 |
-| 100.000đ | 300 |
-| 200.000đ | 700 |
-| 500.000đ | 2.000 |
+| 10.000đ | 40 |
+| 20.000đ | 100 |
+| 100.000đ | 600 |
+| 200.000đ | 1.500 |
 
 Mọi giao dịch được ghi vào bảng `payments` (khoá `transaction_id`), nên VietQR gửi lại cùng giao dịch cũng không cộng hai lần.
 Giao dịch không tự cộng được (sai số tiền, sai lời nhắn, không có user) có trạng thái `unmatched_amount`, `bad_content`,
