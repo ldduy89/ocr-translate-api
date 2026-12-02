@@ -1,6 +1,6 @@
 // Quản trị bằng dòng lệnh. Người dùng phải đăng nhập ít nhất một lần thì mới có tài khoản.
 //   npm run admin -- gcp-list
-//   npm run admin -- gcp-add <project_id> <đường_dẫn_file_json>   (thêm project + service account)
+//   npm run admin -- gcp-add <project_id> <đường_dẫn_file_json> [free|paid]   (thêm project + service account, mặc định paid)
 //   npm run admin -- gcp-enable <id>  |  gcp-disable <id>        (bật/tắt project khi tạo key)
 //   npm run admin -- gcp-remove <id>                              (xoá project, chỉ khi chưa có key)
 //   npm run admin -- show <email>
@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import {
   getUserByEmail, getBalances, setGeminiKey, addCredits, claimGeminiKey, gcpKeyOfUser, deleteGcpKeyRecord,
-  listPayments, listGcpConfigs, getGcpConfigById, addGcpConfig, setGcpEnabled, removeGcpConfig, gcpKeyCount,
+  listPayments, listGcpConfigs, getGcpConfigById, addGcpConfig, setGcpEnabled, removeGcpConfig, gcpKeyCount, GCP_TYPES,
 } from '../src/db.js';
 import { createGeminiKey, deleteGeminiKey, keysEnabled } from '../src/gkeys.js';
 
@@ -41,13 +41,15 @@ function parseSa(raw) {
 if (GCP_CMDS.includes(cmd)) {
   if (cmd === 'gcp-list') {
     const rows = listGcpConfigs();
-    if (!rows.length) console.log('Chưa có project nào. Thêm bằng: gcp-add <project_id> <file.json>');
+    if (!rows.length) console.log('Chưa có project nào. Thêm bằng: gcp-add <project_id> <file.json> [free|paid]');
     for (const r of rows) {
       const sa = parseSa(r.gcpSaJson.trim().startsWith('{') ? r.gcpSaJson.trim() : Buffer.from(r.gcpSaJson.trim(), 'base64').toString('utf8'));
-      console.log({ id: r.id, project_id: r.gcpProjectId, enabled: r.enabled, keys: r.keys, service_account: sa ? sa.client_email : '(JSON lỗi)' });
+      console.log({ id: r.id, project_id: r.gcpProjectId, enabled: r.enabled, type: r.type, keys: r.keys, service_account: sa ? sa.client_email : '(JSON lỗi)' });
     }
   } else if (cmd === 'gcp-add') {
-    if (!emailArg || !arg) fail('Cách dùng: gcp-add <project_id> <file.json>');
+    if (!emailArg || !arg) fail('Cách dùng: gcp-add <project_id> <file.json> [free|paid]');
+    const type = rest[0] ? String(rest[0]).toLowerCase() : 'paid';
+    if (!GCP_TYPES.includes(type)) fail(`type phải là ${GCP_TYPES.join(' hoặc ')}`);
     let raw;
     try {
       raw = readFileSync(arg, 'utf8').trim();
@@ -57,8 +59,8 @@ if (GCP_CMDS.includes(cmd)) {
     const sa = parseSa(raw);
     if (!sa) fail('File không phải JSON service account hợp lệ (thiếu client_email hoặc private_key)');
     try {
-      const id = addGcpConfig(emailArg.trim(), raw);
-      console.log(`Đã thêm project ${emailArg.trim()} (id ${id}) với service account ${sa.client_email}`);
+      const id = addGcpConfig(emailArg.trim(), raw, type);
+      console.log(`Đã thêm project ${emailArg.trim()} (id ${id}, type ${type}) với service account ${sa.client_email}`);
     } catch (err) {
       fail(err.message.includes('UNIQUE') ? `Project ${emailArg.trim()} đã có trong danh sách.` : err.message);
     }

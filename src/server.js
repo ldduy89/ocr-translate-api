@@ -7,7 +7,7 @@ import { provisionKey, revokeKey } from './provision.js';
 import vietqrRoutes from './vietqr.js';
 import { storeNotification, releaseNotification, listNotifications, pendingNotifications, getNotification } from './notifications.js';
 import { processNotification, startWorker } from './forward.js';
-import { upsertUser, getUserById, getUserByEmail, getBalances, consumeCredits, refundCredits, addCreditsOnce, publicUser, listGcpConfigs, getGcpConfigById, addGcpConfig, setGcpEnabled, removeGcpConfig, gcpKeyCount } from './db.js';
+import { upsertUser, getUserById, getUserByEmail, getBalances, consumeCredits, refundCredits, addCreditsOnce, publicUser, listGcpConfigs, getGcpConfigById, addGcpConfig, setGcpEnabled, removeGcpConfig, gcpKeyCount, GCP_TYPES, DEFAULT_GCP_TYPE } from './db.js';
 
 if (!config.googleClientId) {
   console.error('Thiếu GOOGLE_CLIENT_ID');
@@ -128,7 +128,7 @@ function gcpView(c) {
   let client_email = null;
   const parsed = parseSaJson(c.gcpSaJson);
   if (parsed) client_email = parsed.client_email;
-  return { id: c.id, project_id: c.gcpProjectId, enabled: c.enabled, keys: gcpKeyCount(c.id), service_account: client_email };
+  return { id: c.id, project_id: c.gcpProjectId, enabled: c.enabled, type: c.type, keys: gcpKeyCount(c.id), service_account: client_email };
 }
 
 // Danh sách project
@@ -148,12 +148,13 @@ app.post(
         properties: {
           project_id: { type: 'string', minLength: 3, maxLength: 100, pattern: '^[a-z][a-z0-9-]{4,}[a-z0-9]$' },
           service_account: {}, // object JSON, chuỗi JSON hoặc base64 (lưu vào cột gcpSaJson)
+          type: { type: 'string', enum: GCP_TYPES, default: DEFAULT_GCP_TYPE }, // 'free' | 'paid', mặc định 'paid'
         },
       },
     },
   },
   async (req, reply) => {
-    const { project_id } = req.body;
+    const { project_id, type = DEFAULT_GCP_TYPE } = req.body;
     const parsed = parseSaJson(req.body.service_account); // lưu vào cột gcpSaJson (dạng chuỗi JSON chuẩn)
     if (!parsed && req.body.service_account === undefined) return reply.code(400).send({ error: 'missing_service_account' });
     if (!parsed) return reply.code(400).send({ error: 'invalid_service_account', message: 'JSON service account thiếu client_email hoặc private_key' });
@@ -161,7 +162,7 @@ app.post(
       return reply.code(400).send({ error: 'project_mismatch', message: `service account thuộc project ${parsed.project_id}, không khớp ${project_id}` });
     }
     try {
-      const id = addGcpConfig(project_id, parsed.raw);
+      const id = addGcpConfig(project_id, parsed.raw, type);
       return reply.code(201).send(gcpView(getGcpConfigById(Number(id))));
     } catch (err) {
       if (String(err.message).includes('UNIQUE')) return reply.code(409).send({ error: 'project_exists' });

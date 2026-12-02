@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS gcp_config (
   gcpProjectId  TEXT NOT NULL UNIQUE,
   gcpSaJson     TEXT NOT NULL,
   enabled       INTEGER NOT NULL DEFAULT 1,
+  type          TEXT NOT NULL DEFAULT 'paid' CHECK (type IN ('free', 'paid')),   -- 'free' | 'paid'
   created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
 
@@ -87,16 +88,24 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'gemini
   db.exec('ALTER TABLE users ADD COLUMN gemini_key_name TEXT');
 }
 
+// Bản cũ chưa có cột type của gcp_config: thêm vào, các project đã có mặc định là 'paid'
+if (!db.prepare("SELECT 1 FROM pragma_table_info('gcp_config') WHERE name = 'type'").get()) {
+  db.exec("ALTER TABLE gcp_config ADD COLUMN type TEXT NOT NULL DEFAULT 'paid' CHECK (type IN ('free', 'paid'))");
+}
+
 // ---------- Nhiều project Google Cloud ----------
+export const GCP_TYPES = ['free', 'paid'];
+export const DEFAULT_GCP_TYPE = 'paid';
+
 const gcpQ = {
-  all: db.prepare('SELECT id, gcpProjectId, gcpSaJson, enabled FROM gcp_config ORDER BY id'),
-  byId: db.prepare('SELECT id, gcpProjectId, gcpSaJson, enabled FROM gcp_config WHERE id = ?'),
-  add: db.prepare('INSERT INTO gcp_config (gcpProjectId, gcpSaJson) VALUES (?, ?)'),
+  all: db.prepare('SELECT id, gcpProjectId, gcpSaJson, enabled, type FROM gcp_config ORDER BY id'),
+  byId: db.prepare('SELECT id, gcpProjectId, gcpSaJson, enabled, type FROM gcp_config WHERE id = ?'),
+  add: db.prepare('INSERT INTO gcp_config (gcpProjectId, gcpSaJson, type) VALUES (?, ?, ?)'),
   setEnabled: db.prepare('UPDATE gcp_config SET enabled = ? WHERE id = ?'),
   remove: db.prepare('DELETE FROM gcp_config WHERE id = ?'),
   // Project đang bật, ít key nhất lên trước (đếm các key server đã tạo trong project đó)
   candidates: db.prepare(`
-    SELECT c.id, c.gcpProjectId, c.gcpSaJson, COUNT(k.id) AS keys
+    SELECT c.id, c.gcpProjectId, c.gcpSaJson, c.type, COUNT(k.id) AS keys
     FROM gcp_config c LEFT JOIN gcp_keys k ON k.gcp_config_id = c.id
     WHERE c.enabled = 1
     GROUP BY c.id
@@ -113,8 +122,11 @@ const gcpQ = {
 export const listGcpConfigs = () =>
   gcpQ.all.all().map((c) => ({ ...c, enabled: !!c.enabled, keys: gcpQ.keyCount.get(c.id).n }));
 export const getGcpConfigById = (id) => gcpQ.byId.get(id);
-// Thêm project mới. Ném lỗi nếu project_id đã có (UNIQUE).
-export const addGcpConfig = (projectId, saJson) => gcpQ.add.run(projectId, saJson).lastInsertRowid;
+// Thêm project mới (type: 'free' | 'paid', mặc định 'paid'). Ném lỗi nếu project_id đã có (UNIQUE) hoặc type sai.
+export const addGcpConfig = (projectId, saJson, type = DEFAULT_GCP_TYPE) => {
+  if (!GCP_TYPES.includes(type)) throw new Error(`type phải là ${GCP_TYPES.join(' hoặc ')}`);
+  return gcpQ.add.run(projectId, saJson, type).lastInsertRowid;
+};
 export const setGcpEnabled = (id, enabled) => gcpQ.setEnabled.run(enabled ? 1 : 0, id);
 // Xoá project. Nếu còn key liên kết thì khoá ngoại chặn lại (dùng gcpKeyCount để báo trước).
 export const removeGcpConfig = (id) => gcpQ.remove.run(id);

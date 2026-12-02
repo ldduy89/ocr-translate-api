@@ -90,7 +90,7 @@ Chuẩn bị cho mỗi project: bật API Keys API và Generative Language API; 
 "API Keys Admin"; tạo khoá JSON. Thêm vào server:
 
 ```bash
-npm run admin -- gcp-add <project_id> <file_khoá.json>
+npm run admin -- gcp-add <project_id> <file_khoá.json> [free|paid]   # type mặc định là paid
 npm run admin -- gcp-list                 # xem id, project, trạng thái, số key đã tạo trong từng project
 npm run admin -- gcp-disable <id>         # ngừng tạo key mới ở project này (key cũ vẫn dùng được)
 npm run admin -- gcp-enable <id>
@@ -99,7 +99,7 @@ npm run admin -- gcp-remove <id>          # chỉ khi project không còn key n�
 
 Dữ liệu nằm trong database:
 
-- Bảng `gcp_config`: mỗi dòng là một project (`gcpProjectId`, `gcpSaJson`, `enabled`).
+- Bảng `gcp_config`: mỗi dòng là một project (`gcpProjectId`, `gcpSaJson`, `enabled`, `type`). `type` là `free` hoặc `paid` (mặc định `paid`); DB cũ tự được thêm cột này, các project đã có coi là `paid`.
 - Bảng `gcp_keys`: bản sao của mỗi key do server tạo, liên kết với dòng project đã tạo ra nó (`gcp_config_id`) và với user.
   Số dòng trong `gcp_keys` của một project chính là số key đang dùng để chọn project ít key nhất.
 
@@ -134,43 +134,43 @@ npm run admin -- set-role admin@gmail.com admin
 
 
 
-backup data on railway
+# backup data on railway
 node -e "require('better-sqlite3')('/data/app.db').backup('/data/backup.db').then(()=>console.log('backup ok'))"
 
-download data on terminal
+# download data on terminal
 railway ssh -- cat /data/backup.db > backup.db
 
-check data
+# check data
 railway ssh -- du -sh /data.
 
-delete backup
+# delete backup
 railway ssh -- rm /data/backup.dbrailway ssh -- rm /data/backup.db
 
-tạo bk, tải xuống, và xoá
+# tạo bk, tải xuống, và xoá
 railway ssh -- node -e "require('better-sqlite3')('/data/app.db').backup('/data/backup.db').then(()=>console.log('backup ok'))"
 railway ssh -- cat /data/backup.db > backup.db
 railway ssh -- rm /data/backup.db
 
+## cấu hình gemini key
 
-
-cấu hình gemini key
-
-cấp quyền cho project
+# cấp quyền cho project
 https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com
 https://console.cloud.google.com/apis/library/apikeys.googleapis.com
 
-thêm sevice account
+# thêm sevice account
 https://console.cloud.google.com/iam-admin/serviceaccounts
 tạo Service account -> Bấm Create and continue
 Permissions -> add role -> gõ API Keys Admin -> save
 Principals with access để trống, bấm Done.
 Service Accounts -> acc mới tạo -> Keys → Add key → Create new key → JSON → Create. File JSON sẽ tự tải về.
 
-thêm gcp_config
-curl -X POST https://ddtechtrans.up.railway.app/admin/gcp \
+# thêm gcp_config
+```bash
+  curl -X POST https://ddtechtrans.up.railway.app/admin/gcp \
   -H "x-admin-token: 01756089" \
   -H "Content-Type: application/json" \
   -d '{
     "project_id": "gen-lang-client-0001165855",
     "service_account": { ...dán nguyên nội dung file sa.json... }
   }'
+```
