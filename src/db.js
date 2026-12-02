@@ -103,20 +103,21 @@ const gcpQ = {
   add: db.prepare('INSERT INTO gcp_config (gcpProjectId, gcpSaJson, type) VALUES (?, ?, ?)'),
   setEnabled: db.prepare('UPDATE gcp_config SET enabled = ? WHERE id = ?'),
   remove: db.prepare('DELETE FROM gcp_config WHERE id = ?'),
-  // Project đang bật, ít key nhất lên trước (đếm các key server đã tạo trong project đó)
+  // Project đang bật (lọc theo type nếu có), ít key nhất lên trước (đếm các key server đã tạo trong project đó)
   candidates: db.prepare(`
     SELECT c.id, c.gcpProjectId, c.gcpSaJson, c.type, COUNT(k.id) AS keys
     FROM gcp_config c LEFT JOIN gcp_keys k ON k.gcp_config_id = c.id
-    WHERE c.enabled = 1
+    WHERE c.enabled = 1 AND (? IS NULL OR c.type = ?)
     GROUP BY c.id
     ORDER BY keys ASC, c.id ASC`),
   keyCount: db.prepare('SELECT COUNT(*) AS n FROM gcp_keys WHERE gcp_config_id = ?'),
   insertKey: db.prepare('INSERT INTO gcp_keys (gcp_config_id, user_id, key_name, key_string) VALUES (?, ?, ?, ?)'),
   keyByUser: db.prepare(`
-    SELECT k.key_name, k.gcp_config_id, c.gcpProjectId, c.gcpSaJson
+    SELECT k.key_name, k.gcp_config_id, c.gcpProjectId, c.gcpSaJson, c.type
     FROM gcp_keys k JOIN gcp_config c ON c.id = k.gcp_config_id
     WHERE k.user_id = ? ORDER BY k.id DESC LIMIT 1`),
   deleteKeyByName: db.prepare('DELETE FROM gcp_keys WHERE key_name = ?'),
+  detachKey: db.prepare('UPDATE gcp_keys SET user_id = NULL WHERE key_name = ?'),
 };
 
 export const listGcpConfigs = () =>
@@ -131,8 +132,8 @@ export const setGcpEnabled = (id, enabled) => gcpQ.setEnabled.run(enabled ? 1 : 
 // Xoá project. Nếu còn key liên kết thì khoá ngoại chặn lại (dùng gcpKeyCount để báo trước).
 export const removeGcpConfig = (id) => gcpQ.remove.run(id);
 export const gcpKeyCount = (id) => gcpQ.keyCount.get(id).n;
-// Danh sách project đang bật, ít key nhất trước
-export const gcpCandidates = () => gcpQ.candidates.all();
+// Danh sách project đang bật, ít key nhất trước. Truyền type ('free' | 'paid') để chỉ lấy project loại đó.
+export const gcpCandidates = (type = null) => gcpQ.candidates.all(type, type);
 // Key do server tạo của một user (kèm project và service account đã tạo ra nó), nếu có
 export const gcpKeyOfUser = (userId) => gcpQ.keyByUser.get(userId) || null;
 export const deleteGcpKeyRecord = (keyName) => gcpQ.deleteKeyByName.run(keyName);
@@ -164,6 +165,7 @@ const q = {
   updateUser: db.prepare('UPDATE users SET email = ?, name = ? WHERE id = ?'),
   setKey: db.prepare('UPDATE users SET gemini_key = ?, gemini_key_name = ? WHERE id = ?'),
   claimKey: db.prepare('UPDATE users SET gemini_key = ?, gemini_key_name = ? WHERE id = ? AND gemini_key IS NULL'),
+  swapKey: db.prepare('UPDATE users SET gemini_key = ?, gemini_key_name = ? WHERE id = ? AND gemini_key_name = ?'),
   balances: db.prepare('SELECT pool, COALESCE(SUM(delta), 0) AS n FROM credit_ledger WHERE user_id = ? GROUP BY pool'),
   insertLedger: db.prepare('INSERT INTO credit_ledger (user_id, delta, reason, ref, pool) VALUES (?, ?, ?, ?, ?)'),
   ledgerByRef: db.prepare('SELECT id FROM credit_ledger WHERE user_id = ? AND ref = ?'),
@@ -180,6 +182,8 @@ export function getBalances(userId) {
   return { ...b, total: b.free + b.paid };
 }
 export const getBalance = (userId) => getBalances(userId).total;
+// Loại project dùng để tạo key cho user: đang có lượt đã mua (paid) thì 'paid', còn lại 'free'
+export const wantedKeyType = (userId) => (getBalances(userId).paid > 0 ? 'paid' : 'free');
 const pack = (b) => ({ credits: b.total, credits_free: b.free, credits_paid: b.paid });
 // name: tên key trên Google Cloud (chỉ có khi key do server tạo); gán tay thì để null
 export const setGeminiKey = (userId, key, name = null) => q.setKey.run(key || null, key ? name : null, userId);
@@ -192,6 +196,17 @@ const claimTx = db.transaction((userId, key, name, gcpConfigId) => {
   return changed;
 });
 export const claimGeminiKey = (userId, key, name, gcpConfigId) => claimTx(userId, key, name, gcpConfigId);
+
+// Đổi key hiện tại của user (tên oldName) sang key mới, cùng một giao dịch. Bản ghi gcp_keys của key cũ được
+// gỡ khỏi user (user_id = NULL) nhưng vẫn giữ lại cho tới khi key đó được xoá trên Google (deleteGcpKeyRecord).
+// Trả về false nếu key hiện tại của user không còn là oldName (đã bị đổi/xoá bởi yêu cầu khác).
+const swapTx = db.transaction((userId, oldName, key, name, gcpConfigId) => {
+  if (q.swapKey.run(key, name, userId, oldName).changes === 0) return false;
+  gcpQ.insertKey.run(gcpConfigId, userId, name, key);
+  gcpQ.detachKey.run(oldName);
+  return true;
+});
+export const swapGeminiKey = (userId, oldName, key, name, gcpConfigId) => swapTx(userId, oldName, key, name, gcpConfigId);
 
 // Đăng nhập: tạo user mới (tặng lượt miễn phí) hoặc cập nhật tên/email
 const USER_ID_START = 120435;

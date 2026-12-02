@@ -241,9 +241,11 @@ app.post(
     const balance = { credits: b.total, credits_free: b.free, credits_paid: b.paid };
     if (duplicate) return { duplicate: true, ...balance, key: 'unchanged' };
 
-    // Chưa có key thì tạo ngay, không đợi; kết quả trả về trạng thái để theo dõi
-    let key = 'exists';
-    if (!getUserById(user.id).gemini_key) key = provisionKey(user.id, req.log) ? 'creating' : 'skipped';
+    // Chưa có key thì tạo ngay; đang dùng key free mà vừa nạp lượt paid thì đổi sang key paid (xoá key free cũ).
+    // Không đợi; kết quả trả về trạng thái để theo dõi
+    const hadKey = !!getUserById(user.id).gemini_key;
+    const working = provisionKey(user.id, req.log);
+    const key = working ? (hadKey ? 'upgrading' : 'creating') : (hadKey ? 'exists' : 'skipped');
     return { duplicate: false, ...balance, key };
   },
 );

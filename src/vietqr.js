@@ -155,8 +155,8 @@ export function applyTransaction(b, log = console) {
 
   if (status === 'credited') {
     log.info?.({ transactionId, userId: user.id, amount: base.amount, credits }, 'đã cộng lượt dịch');
-    // Giống /admin/credits: user chưa có key Gemini thì tạo ngay (không đợi)
-    if (!user.gemini_key && getBalance(user.id) > 0) provisionKey(user.id, log);
+    // Giống /admin/credits: chưa có key thì tạo key paid, đang dùng key free thì đổi sang key paid (không đợi)
+    if (getBalance(user.id) > 0) provisionKey(user.id, log);
   } else {
     // Cần xem tay: tiền đã vào nhưng không tự cộng được lượt (xem: npm run admin -- payments <status>)
     log.warn?.({ transactionId, status, amount: base.amount, content: base.content }, 'giao dịch VietQR không khớp');

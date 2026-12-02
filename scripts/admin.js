@@ -6,12 +6,12 @@
 //   npm run admin -- show <email>
 //   npm run admin -- set-key <email> <gemini_key>
 //   npm run admin -- add-credits <email> <số_lượt> [free|paid] [lý_do]   (mặc định paid = lượt đã mua)
-//   npm run admin -- create-key <email>     (tạo key Gemini mới, chọn project đang có ít key nhất)
+//   npm run admin -- create-key <email> [free|paid]   (tạo key Gemini mới, chọn project cùng loại đang có ít key nhất; bỏ trống = theo số dư)
 //   npm run admin -- delete-key <email>     (xoá key của user, kể cả bên Google nếu key do server tạo)
 //   npm run admin -- payments [credited|unmatched_amount|unknown_user|bad_content|ignored]   (giao dịch VietQR gần đây)
 import { readFileSync } from 'node:fs';
 import {
-  getUserByEmail, getBalances, setGeminiKey, addCredits, claimGeminiKey, gcpKeyOfUser, deleteGcpKeyRecord,
+  getUserByEmail, getBalances, setGeminiKey, addCredits, claimGeminiKey, gcpKeyOfUser, deleteGcpKeyRecord, wantedKeyType,
   listPayments, listGcpConfigs, getGcpConfigById, addGcpConfig, setGcpEnabled, removeGcpConfig, gcpKeyCount, GCP_TYPES,
 } from '../src/db.js';
 import { createGeminiKey, deleteGeminiKey, keysEnabled } from '../src/gkeys.js';
@@ -112,6 +112,7 @@ if (cmd === 'show') {
     gemini_key: mask(user.gemini_key),
     key_do_server_tao: !!user.gemini_key_name,
     project_tao_key: link ? link.gcpProjectId : null,
+    loai_key: link ? link.type : null,
   });
 } else if (cmd === 'set-key') {
   if (!arg) fail('Thiếu Gemini key');
@@ -126,14 +127,16 @@ if (cmd === 'show') {
   const b = getBalances(user.id);
   console.log(`Đã cộng ${n} lượt ${pool === 'free' ? 'miễn phí' : 'đã mua'}. Hiện tại của ${email}: miễn phí ${b.free}, đã mua ${b.paid}, tổng ${b.total}`);
 } else if (cmd === 'create-key') {
-  if (!keysEnabled()) fail('Chưa có project Google Cloud nào đang bật (gcp-add, gcp-enable).');
+  const type = arg ? String(arg).toLowerCase() : wantedKeyType(user.id);
+  if (!GCP_TYPES.includes(type)) fail(`type phải là ${GCP_TYPES.join(' hoặc ')}`);
+  if (!keysEnabled(type)) fail(`Chưa có project Google Cloud loại ${type} nào đang bật (gcp-add, gcp-enable).`);
   if (user.gemini_key) fail('User này đã có key. Chạy delete-key trước nếu muốn tạo key mới.');
-  const { name, keyString, cfg } = await createGeminiKey(user.id);
+  const { name, keyString, cfg } = await createGeminiKey(user.id, type);
   if (!claimGeminiKey(user.id, keyString, name, cfg.id)) {
     await deleteGeminiKey(name, cfg).catch(() => {});
     fail('User đã có key từ yêu cầu khác; key vừa tạo đã được xoá.');
   }
-  console.log(`Đã tạo key cho ${email}: ${mask(keyString)} (${name}) trong project ${cfg.gcpProjectId}`);
+  console.log(`Đã tạo key ${type} cho ${email}: ${mask(keyString)} (${name}) trong project ${cfg.gcpProjectId}`);
 } else if (cmd === 'delete-key') {
   if (!user.gemini_key) fail('User này chưa có key.');
   if (user.gemini_key_name) {

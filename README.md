@@ -97,6 +97,12 @@ npm run admin -- gcp-enable <id>
 npm run admin -- gcp-remove <id>          # chỉ khi project không còn key nào
 ```
 
+Loại key theo `type` của project: user mới (chỉ có lượt tặng) nhận key từ project `free`. Khi user nạp lượt (có lượt
+`paid` > 0), server tạo key mới ở project `paid`, đổi tài khoản sang key đó rồi mới xoá key `free` cũ (trên Google và
+trong DB), nên user không bị thiếu key. Key đã là `paid` hoặc key gán tay thì giữ nguyên. Cần có ít nhất một project
+`free` và một project `paid` đang bật; thiếu loại nào thì user thuộc loại đó chưa có key (không tự chuyển sang loại khác).
+Việc đổi key chạy nền sau khi nạp lượt (`/admin/credits`, VietQR) và được thử lại ở lần gọi `/me` kế tiếp nếu lỗi.
+
 Dữ liệu nằm trong database:
 
 - Bảng `gcp_config`: mỗi dòng là một project (`gcpProjectId`, `gcpSaJson`, `enabled`, `type`). `type` là `free` hoặc `paid` (mặc định `paid`); DB cũ tự được thêm cột này, các project đã có coi là `paid`.
@@ -108,7 +114,7 @@ Lần chạy đầu tiên, nếu `.env` còn `GCP_PROJECT_ID` / `GCP_SA_JSON` (h
 đã lưu, và không đưa file này lên GitHub.
 
 ```bash
-npm run admin -- create-key <email>   # tạo thủ công cho một user (chọn project như tự động)
+npm run admin -- create-key <email> [free|paid]   # tạo thủ công cho một user (bỏ trống type = theo số dư như tự động)
 npm run admin -- delete-key <email>   # xoá key bên Google bằng đúng project đã tạo ra nó
 ```
 
@@ -134,21 +140,23 @@ npm run admin -- set-role admin@gmail.com admin
 
 
 
-# backup data on railway
+backup data on railway
 node -e "require('better-sqlite3')('/data/app.db').backup('/data/backup.db').then(()=>console.log('backup ok'))"
 
-# download data on terminal
+download data on terminal
 railway ssh -- cat /data/backup.db > backup.db
 
-# check data
+check data
 railway ssh -- du -sh /data.
 
-# delete backup
+delete backup
 railway ssh -- rm /data/backup.dbrailway ssh -- rm /data/backup.db
 
-# tạo bk, tải xuống, và xoá
+tạo bk, tải xuống, và xoá
 railway ssh -- node -e "require('better-sqlite3')('/data/app.db').backup('/data/backup.db').then(()=>console.log('backup ok'))"
 railway ssh -- cat /data/backup.db > backup.db
+railway ssh -- rm /data/backup.db
+
 railway ssh -- rm /data/backup.db
 
 ## cấu hình gemini key

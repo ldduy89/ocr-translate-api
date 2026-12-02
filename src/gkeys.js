@@ -7,9 +7,9 @@ const SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://apikeys.googleapis.com/v2';
 
-// Có project nào đang bật không
-export function keysEnabled() {
-  return gcpCandidates().length > 0;
+// Có project nào đang bật không (truyền type để chỉ xét project 'free' hoặc 'paid')
+export function keysEnabled(type = null) {
+  return gcpCandidates(type).length > 0;
 }
 
 // Đọc service account từ chuỗi JSON (hoặc base64 của JSON) trong gcp_config
@@ -88,9 +88,10 @@ async function createKeyIn(cfg, userId) {
 // Tạo key giới hạn chỉ dùng cho Generative Language API, trong project đang bật có ÍT key nhất.
 // Nếu project đó lỗi (hết hạn mức, service account lỗi...) thì thử project kế tiếp.
 // Trả về { name, keyString, cfg }; cfg là project đã tạo key (để ghi nhận hoặc xoá sau này).
-export async function createGeminiKey(userId) {
-  const candidates = gcpCandidates();
-  if (!candidates.length) throw new Error('Chưa có project Google Cloud nào đang bật');
+// type ('free' | 'paid'): chỉ chọn trong các project loại đó; bỏ trống thì chọn trong mọi project đang bật.
+export async function createGeminiKey(userId, type = null) {
+  const candidates = gcpCandidates(type);
+  if (!candidates.length) throw new Error(`Chưa có project Google Cloud${type ? ` loại ${type}` : ''} nào đang bật`);
   let lastErr = null;
   for (const cfg of candidates) {
     try {
