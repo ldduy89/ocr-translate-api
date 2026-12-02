@@ -150,3 +150,27 @@ tạo bk, tải xuống, và xoá
 railway ssh -- node -e "require('better-sqlite3')('/data/app.db').backup('/data/backup.db').then(()=>console.log('backup ok'))"
 railway ssh -- cat /data/backup.db > backup.db
 railway ssh -- rm /data/backup.db
+
+
+
+cấu hình gemini key
+
+cấp quyền cho project
+https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com
+https://console.cloud.google.com/apis/library/apikeys.googleapis.com
+
+thêm sevice account
+https://console.cloud.google.com/iam-admin/serviceaccounts
+tạo Service account -> Bấm Create and continue
+Permissions -> add role -> gõ API Keys Admin -> save
+Principals with access để trống, bấm Done.
+Service Accounts -> acc mới tạo -> Keys → Add key → Create new key → JSON → Create. File JSON sẽ tự tải về.
+
+thêm gcp_config
+curl -X POST https://ddtechtrans.up.railway.app/admin/gcp \
+  -H "x-admin-token: 01756089" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "gen-lang-client-0001165855",
+    "service_account": { ...dán nguyên nội dung file sa.json... }
+  }'
